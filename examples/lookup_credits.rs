@@ -1,7 +1,10 @@
+//! Example: Lookup credits
+#![allow(clippy::print_stdout, clippy::unwrap_used, reason = "Example code")]
+
 use std::process;
 
 use docopt::Docopt;
-use threema_gateway::ApiBuilder;
+use threema_gateway::{ApiBuilder, ThreemaId};
 
 const USAGE: &str = "
 Usage: lookup_credits [options] <from> <secret>
@@ -14,10 +17,10 @@ Options:
 async fn main() {
     let args = Docopt::new(USAGE)
         .and_then(|docopt| docopt.parse())
-        .unwrap_or_else(|e| e.exit());
+        .unwrap_or_else(|error| error.exit());
 
     // Command line arguments
-    let from = args.get_str("<from>");
+    let from = ThreemaId::try_from(args.get_str("<from>")).unwrap();
     let secret = args.get_str("<secret>");
 
     println!("Looking up credits");
@@ -25,10 +28,10 @@ async fn main() {
     // Look up ID
     let api = ApiBuilder::new(from, secret).into_simple();
     match api.lookup_credits().await {
-        Err(e) => {
-            println!("Could not look up credits: {}", e);
+        Err(error) => {
+            println!("Could not look up credits: {error}");
             process::exit(1);
         }
-        Ok(credits) => println!("You have {} credits remaining", credits),
+        Ok(credits) => println!("You have {credits} credits remaining"),
     }
 }

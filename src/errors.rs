@@ -1,9 +1,16 @@
 //! Error types used in this library.
 
-use std::io::Error as IoError;
+use std::{io::Error as IoError, str::Utf8Error};
 
 use reqwest::Error as ReqwestError;
 use thiserror::Error;
+
+use crate::protocol::e2e::{
+    delivery_receipt::DeliveryReceiptMessageParseError,
+    edit_delete::{DeleteMessageParseError, EditMessageParseError},
+    location::LocationMessageParseError,
+    typing_indicator::TypingIndicatorMessageParseError,
+};
 
 /// Errors when interacting with the API.
 #[derive(Debug, Error)]
@@ -48,9 +55,17 @@ pub enum ApiError {
     #[error("invalid MAC")]
     InvalidMac,
 
+    /// Too many requests, rate limit reached
+    #[error("rate limit reached")]
+    RateLimitReached,
+
     /// Error when sending request (via reqwest)
     #[error("request error: {0}")]
-    RequestError(#[from] ReqwestError),
+    RequestError(#[source] ReqwestError),
+
+    /// Error when building request URL (via reqwest)
+    #[error("request URL parse error: {0}")]
+    RequestUrlParseError(#[from] url::ParseError),
 
     /// Error when reading response
     #[error("I/O error: {0}")]
@@ -63,6 +78,24 @@ pub enum ApiError {
     /// Other
     #[error("other: {0}")]
     Other(String),
+}
+
+impl From<ReqwestError> for ApiError {
+    fn from(err: ReqwestError) -> Self {
+        // Strip URL, as it might contain sensitive content (the API secret)
+        Self::RequestError(err.without_url())
+    }
+}
+
+/// Either an [`ApiError`] or a cache error.
+#[derive(Debug, Error)]
+pub enum ApiOrCacheError<C: core::error::Error> {
+    /// API error, see contained [`ApiError`] value
+    #[error("api error: {0}")]
+    ApiError(ApiError),
+    /// Cache error, see contained value `C`
+    #[error("cache error: {0}")]
+    CacheError(C),
 }
 
 /// Crypto related errors.
@@ -83,6 +116,57 @@ pub enum CryptoError {
     /// Decryption failed
     #[error("decryption failed")]
     DecryptionFailed,
+
+    /// Encryption failed
+    #[error("encryption failed")]
+    EncryptionFailed,
+}
+
+/// Errors while decoding a message.
+#[derive(Debug, Error)]
+pub enum MessageDecodeError {
+    /// Message is empty (no type byte)
+    #[error("message is empty (no type byte)")]
+    EmptyMessage,
+
+    /// Invalid UTF-8
+    #[error("invalid utf-8: {0}")]
+    InvalidUtf8(Utf8Error),
+
+    /// JSON error
+    #[error("json error: {0}")]
+    Json(#[from] serde_json::Error),
+
+    /// Location message parse error
+    #[error("location message parse error: {0}")]
+    InvalidLocation(#[from] LocationMessageParseError),
+
+    /// Delivery receipt message parse error
+    #[error("delivery receipt message parse error: {0}")]
+    InvalidDeliveryReceipt(#[from] DeliveryReceiptMessageParseError),
+
+    /// Typing indicator message parse error
+    #[error("typing indicator message parse error: {0}")]
+    InvalidTypingIndicator(#[from] TypingIndicatorMessageParseError),
+
+    /// Edit message parse error
+    #[error("edit message parse error: {0}")]
+    InvalidEditMessage(#[from] EditMessageParseError),
+
+    /// Delete message parse error
+    #[error("delete message parse error: {0}")]
+    InvalidDeleteMessage(#[from] DeleteMessageParseError),
+}
+
+/// Either a [`CryptoError`] or a [`MessageDecodeError`].
+#[derive(Debug, Error)]
+pub enum CryptoOrMessageDecodeError {
+    /// The inner [`CryptoError`]
+    #[error("crypto error: {0}")]
+    Crypto(#[from] CryptoError),
+    /// The [`MessageDecodeError`]
+    #[error("decode error: {0}")]
+    Decode(#[from] MessageDecodeError),
 }
 
 /// Errors when interacting with the [`ApiBuilder`](../struct.ApiBuilder.html).
@@ -97,10 +181,8 @@ pub enum ApiBuilderError {
     InvalidKey(String),
 }
 
-/// Errors when interacting with the [`FileMessageBuilder`](../struct.FileMessageBuilder.html).
-#[derive(Debug, PartialEq, Clone, Error)]
-pub enum FileMessageBuilderError {
-    /// Illegal combination of fields (e.g. setting the `animated` flag on a PDF file message).
-    #[error("illegal combination: {0}")]
-    IllegalCombination(&'static str),
-}
+/// Error returned when trying to construct a non-empty collection from an
+/// empty list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("list must not be empty")]
+pub struct EmptyListError;

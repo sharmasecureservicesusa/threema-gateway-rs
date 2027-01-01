@@ -1,14 +1,13 @@
 # Rust SDK for Threema Gateway
 
-[![CircleCI][circle-ci-badge]][circle-ci]
+[![GitHub CI][github-actions-badge]][github-actions]
+[![Code Coverage][codecov-badge]][codecov]
 [![Crates.io Version][crates-io-badge]][crates-io]
 [![Crates.io Downloads][crates-io-download-badge]][crates-io-download]
 
-This is a mostly-complete implementation of an asynchronous Threema Gateway
-client library in Rust. For implementation status, see feature list below.
+The official Rust SDK for Threema Gateway.
 
 [Docs](https://docs.rs/threema-gateway)
-
 
 ## Features
 
@@ -23,7 +22,7 @@ client library in Rust. For implementation status, see feature list below.
 - [x] Encrypt text messages
 - [x] Encrypt image messages
 - [x] Encrypt file messages
-- [ ] Encrypt delivery receipt messages
+- [x] Encrypt delivery receipt messages
 
 **Lookup**
 
@@ -40,13 +39,12 @@ client library in Rust. For implementation status, see feature list below.
 - [x] Decode incoming request body
 - [x] Verify MAC of incoming message
 - [x] Decrypt incoming message
-- [ ] Decode incoming message
+- [x] Decode incoming message
 
 **Files**
 
 - [x] Upload files
-- [ ] Download files
-
+- [x] Download files
 
 ## Usage
 
@@ -81,15 +79,26 @@ Look up Threema ID by email hash:
 
 Decode and decrypt an incoming message payload:
 
-    cargo run --example receive -- <our-id> <secret> <private-key> <request-body>
+    cargo run --example decode -- <our-id> <secret> <private-key> <request-body>
 
+Start a test server to receive, decode and print any incoming message payload:
+
+    cargo run --example receive -- <our-id> <secret> <private-key> <listen-addr>
+
+Download a blob:
+
+    cargo run --example download_blob -- <our-id> <secret> <private-key> <blob-id>
 
 ## Cargo Features
 
 This library offers the following optional features:
 
 - `receive`: Add support for processing incoming messages. Enabled by default.
-
+- `public-key-cache-inmemory`: Add support for `InMemoryPublicKeyCache` implementation backed by
+  [moka](https://crates.io/crates/moka).
+- `public-key-cache-redis`: Add support for `RedisPublicKeyCache` implementation.
+- `sqlx`: Provide database-generic [`sqlx`](https://crates.io/crates/sqlx) `Type`, `Encode`, and
+  `Decode` impls for the following newtypes: `ThreemaId`, `MessageId`, `BlobId`, `RecipientKey`.
 
 ## Rust Version Requirements (MSRV)
 
@@ -99,22 +108,31 @@ possible. However, in many cases transitive dependencies make guaranteeing a
 minimal supported Rust version impossible (see [this
 discussion](https://users.rust-lang.org/t/rust-version-requirement-change-as-semver-breaking-or-not/20980/25)).
 
-
 ## TLS
 
-This library uses [rustls](https://github.com/ctz/rustls) with native
+This library uses [rustls](https://github.com/rustls/rustls) with native
 (system-provided) root certificates to establish a TLS connection.
 
+## Development
+
+To measure test coverage locally, install the required tooling once:
+
+    rustup component add llvm-tools-preview
+    cargo install cargo-llvm-cov
+
+Then run:
+
+    cargo llvm-cov --all-features          # terminal summary
+    cargo llvm-cov --all-features --open   # HTML report in browser
 
 ## License
 
 Licensed under either of
 
- * Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or
-   http://www.apache.org/licenses/LICENSE-2.0)
- * MIT license ([LICENSE-MIT](LICENSE-MIT) or
-   http://opensource.org/licenses/MIT) at your option.
-
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or
+  http://www.apache.org/licenses/LICENSE-2.0)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or
+  http://opensource.org/licenses/MIT) at your option.
 
 ### Contributing
 
@@ -123,8 +141,11 @@ for inclusion in the work by you, as defined in the Apache-2.0 license, shall
 be dual licensed as above, without any additional terms or conditions.
 
 <!-- Badges -->
-[circle-ci]: https://circleci.com/gh/dbrgn/threema-gateway-rs/tree/master
-[circle-ci-badge]: https://circleci.com/gh/dbrgn/threema-gateway-rs/tree/master.svg?style=shield
+
+[github-actions]: https://github.com/threema-ch/threema-msgapi-sdk-rust/actions?query=branch%3Amain
+[github-actions-badge]: https://github.com/threema-ch/threema-msgapi-sdk-rust/workflows/CI/badge.svg
+[codecov]: https://codecov.io/gh/threema-ch/threema-msgapi-sdk-rust
+[codecov-badge]: https://codecov.io/gh/threema-ch/threema-msgapi-sdk-rust/graph/badge.svg
 [crates-io]: https://crates.io/crates/threema-gateway
 [crates-io-badge]: https://img.shields.io/crates/v/threema-gateway.svg?maxAge=3600
 [crates-io-download]: https://crates.io/crates/threema-gateway

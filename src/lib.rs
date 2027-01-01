@@ -1,26 +1,19 @@
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 //! # Threema Gateway SDK for Rust
 //!
-//! [![CircleCI](https://circleci.com/gh/dbrgn/threema-gateway-rs/tree/master.svg?style=shield)](https://circleci.com/gh/dbrgn/threema-gateway-rs/tree/master)
-//! [![Crates.io](https://img.shields.io/crates/v/threema-gateway.svg?maxAge=3600)](https://crates.io/crates/threema-gateway)
-//!
-//! This library makes it easy to use the [Threema
-//! Gateway](https://gateway.threema.ch/) from Rust programs.
+//! This is the official Rust SDK for [Threema Gateway](https://threema.com/en/products/work/gateway).
 //!
 //! Documentation of the HTTP API can be found at
 //! [gateway.threema.ch](https://gateway.threema.ch/de/developer/api).
-//!
-//! Note: This library is fully asynchronous (because the underlying HTTP
-//! client is async as well). To call the async methods, either call them from
-//! an async context, or wrap the returned future in a `block_on` method
-//! provided by an executor like tokio, async-std or smol.
 //!
 //! ## Example: Send simple (transport encrypted) message
 //!
 //! ```no_run
 //! # tokio_test::block_on(async {
-//! use threema_gateway::{ApiBuilder, Recipient};
+//! use threema_gateway::{ApiBuilder, Recipient, ThreemaId};
 //!
-//! let from = "*YOUR_ID";
+//! let from = ThreemaId::try_from("*YOUR0ID").unwrap();
 //! let to = Recipient::new_email("user@example.com");
 //! let secret = "your-gateway-secret";
 //! let text = "Very secret message!";
@@ -38,10 +31,10 @@
 //!
 //! ```no_run
 //! # tokio_test::block_on(async {
-//! use threema_gateway::{ApiBuilder, RecipientKey};
+//! use threema_gateway::{ApiBuilder, E2eMessage, RecipientKey, ThreemaId};
 //!
-//! let from = "*YOUR_ID";
-//! let to = "ECHOECHO";
+//! let from = ThreemaId::try_from("*YOUR0ID").unwrap();
+//! let to = ThreemaId::try_from("ECHOECHO").unwrap();
 //! let secret = "your-gateway-secret";
 //! let private_key = "your-private-key";
 //! let text = "Very secret message!";
@@ -52,12 +45,14 @@
 //!     .and_then(|builder| builder.into_e2e())
 //!     .unwrap();
 //!
-//! // Fetch public key
+//! // Fetch recipient public key
 //! // Note: In a real application, you should cache the public key
-//! let public_key = api.lookup_pubkey(to).await.unwrap();
+//! let recipient_key = api.lookup_pubkey(&to).await.unwrap();
 //!
 //! // Encrypt
-//! let encrypted = api.encrypt_text_msg(text, &public_key.into());
+//! let msg = E2eMessage::Text(text.into());
+//! let encrypted = api.encode_and_encrypt(&msg, &recipient_key)
+//!     .expect("Could not encrypt message");
 //!
 //! // Send
 //! match api.send(&to, &encrypted, false).await {
@@ -68,38 +63,42 @@
 //! ```
 //!
 //! For more examples, see the
-//! [`examples/`](https://github.com/dbrgn/threema-gateway-rs/tree/master/examples) directory.
-
-#[macro_use]
-extern crate log;
+//! [`examples/`](https://github.com/threema-ch/threema-msgapi-sdk-rust/tree/main/examples) directory.
 
 mod api;
+pub mod cache;
 mod connection;
 mod crypto;
 pub mod errors;
 mod lookup;
+pub(crate) mod protobuf;
+pub mod protocol;
 #[cfg(feature = "receive")]
 mod receive;
-mod types;
 
-pub use mime::Mime;
-pub use sodiumoxide::crypto::{
-    box_::{PublicKey, SecretKey},
-    secretbox::Key,
-};
+pub use connection::{BulkE2eMessage, BulkE2eMessageSendStatus};
+pub use crypto_box::{PublicKey, SecretKey};
+pub use crypto_secretbox::Nonce;
 
 pub use crate::{
     api::{ApiBuilder, E2eApi, SimpleApi},
     connection::Recipient,
-    crypto::{encrypt_file_data, EncryptedMessage, RecipientKey},
-    lookup::{Capabilities, LookupCriterion},
-    types::{BlobId, FileMessage, FileMessageBuilder, MessageType, RenderingType},
+    crypto::{
+        EncryptedFileData, EncryptedMessage, FileData, Key, RecipientKey, decrypt_file_data,
+        encrypt, encrypt_file_data, encrypt_raw,
+    },
+    lookup::{BulkIdentityPublicKey, Capabilities, LookupCriterion},
+    protocol::{ThreemaId, ThreemaIdError, e2e::E2eMessage},
 };
 
 #[cfg(feature = "receive")]
 pub use crate::receive::IncomingMessage;
 
 const MSGAPI_URL: &str = "https://msgapi.threema.ch";
+
+// Custom header for identifying the type of SDK used
+pub(crate) const SDK_HEADER: &str = "x-threema-gateway-sdk";
+pub(crate) const SDK_USER_AGENT: &str = concat!("threema-gateway-rs/", env!("CARGO_PKG_VERSION"));
 
 #[cfg(test)]
 mod tests {
